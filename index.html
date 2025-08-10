@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kerékpáros útvonal – Badacsonytomaj → Balatonfüred</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root{
+      --bg:#f4f6f8; --panel:#ffffff; --muted:#6b7280; --fg:#1f2937; --brand:#2563eb; --accent:#3b82f6; --pos:#16a34a; --neg:#dc2626; --ring:#d1d5db; --chip:#eef2ff;
+      --extra:#ff9800;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;display:grid;grid-template-columns:380px 1fr;grid-template-rows:1fr 92px;background:var(--bg);color:var(--fg);font-family:'Inter',system-ui,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif}
+    #sidebar{grid-column:1;grid-row:1/span 2;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--ring)}
+    #header{padding:14px;border-bottom:1px solid var(--ring)}
+    #title{font-weight:700;margin:0 0 8px;font-size:16px}
+    #search{width:100%;padding:10px 12px;border:1px solid var(--ring);border-radius:12px}
+    #sections{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+    .chip{padding:6px 10px;border:1px solid var(--ring);border-radius:999px;background:var(--chip);font-size:12px}
+
+    #lists{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:16px}
+    .card{border:1px solid var(--ring);background:var(--panel);border-radius:16px}
+    .card h3{margin:0;padding:10px 12px;border-bottom:1px solid var(--ring);font-size:14px}
+    .list{padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+    .item{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:10px;padding:10px;border:1px solid var(--ring);background:#fff;border-radius:14px;cursor:pointer;transition:.15s}
+    .item:hover{transform:translateY(-1px);background:#f9fafb}
+    .badge{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,var(--accent),var(--brand));color:#fff;font-weight:800}
+    .delta{font-variant-numeric:tabular-nums;font-weight:700}
+    .delta.pos{color:var(--pos)}
+    .delta.neg{color:var(--neg)}
+
+    #chartWrap{padding:8px 10px}
+    #chartCard{padding:10px;border:1px solid var(--ring);background:#fff;border-radius:16px}
+
+    #map{grid-column:2;grid-row:1;position:relative}
+    .leaflet-container{background:#fff}
+
+    #footer{grid-column:2;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--ring);background:var(--panel)}
+    .statbar{display:flex;gap:12px;flex-wrap:wrap}
+    .stat{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--ring);border-radius:12px;background:#fff}
+    .pill{font-variant-numeric:tabular-nums;font-weight:800}
+    .pill.pos{color:var(--pos)}
+    .pill.neg{color:var(--neg)}
+    .pill.dist{color:var(--brand)}
+    #status{font-size:12px;color:var(--muted)}
+
+    .banner{position:absolute;left:50%;transform:translateX(-50%);top:12px;background:#fff;border:1px solid var(--ring);border-radius:12px;padding:8px 12px;z-index:5000;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.1)}
+    .hidden{display:none}
+
+    /* Jelölők */
+    .marker-num{background:var(--brand);color:#fff;border:2px solid #fff;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-weight:800;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+    .marker-extra{background:var(--extra);color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-weight:800;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+    .leaflet-div-icon{background:transparent;border:none}
+
+    @media (max-width: 1080px){ body{grid-template-columns:1fr;grid-template-rows:360px 1fr 100px} #sidebar{grid-row:1} #map{grid-row:2} #footer{grid-row:3} }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <div id="header">
+      <h1 id="title">Badacsonytomaj → Balatonfüred</h1>
+      <input id="search" placeholder="Keresés a megállók között…" />
+      <div id="sections">
+        <span class="chip">Fő útvonal megállók</span>
+        <span class="chip">Emelkedésprofil</span>
+        <span class="chip">Extra látnivalók & kulináris</span>
+      </div>
+    </div>
+
+    <div id="lists">
+      <div class="card">
+        <h3>Fő útvonal megállók</h3>
+        <div id="list" class="list"></div>
+      </div>
+      <div class="card">
+        <h3>Extra látnivalók és kulináris lehetőségek</h3>
+        <div id="extraList" class="list"></div>
+      </div>
+      <div class="card" id="chartWrap">
+        <h3>Emelkedésprofil</h3>
+        <div id="chartCard">
+          <canvas id="elevChart" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="footer">
+    <div class="statbar">
+      <div class="stat"><span>Össztáv</span><span class="pill dist" id="statDist">— km</span></div>
+      <div class="stat"><span>Össz. emelkedés</span><span class="pill pos" id="statUp">— m</span></div>
+      <div class="stat"><span>Össz. lejtés</span><span class="pill neg" id="statDown">— m</span></div>
+    </div>
+    <div id="status">Készenlét…</div>
+  </div>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <script>
+  // ====== Adatok ======
+  const PLACES = [
+    {name:"Badacsonytomaj",     lat:46.8023, lon:17.5009},
+    {name:"Szigliget",          lat:46.8053, lon:17.4252},
+    {name:"Káptalantóti",       lat:46.8516, lon:17.4742},
+    {name:"Kékkút",             lat:46.8804, lon:17.5469},
+    {name:"Mindszentkálla",     lat:46.8716, lon:17.5209},
+    {name:"Szentbékkálla",      lat:46.8759, lon:17.5406},
+    {name:"Monoszló",           lat:46.8608, lon:17.6039},
+    {name:"Zánka",              lat:46.8736, lon:17.7045},
+    {name:"Dörgicse",           lat:46.9221, lon:17.7547},
+    {name:"Pécsely",            lat:46.9584, lon:17.8455},
+    {name:"Tihany",             lat:46.9143, lon:17.8892},
+    {name:"Balatonfüred",       lat:46.9613, lon:17.8710}
+  ];
+
+  // Nem részei az útvonalnak – csak jelölők és külön lista
+  const EXTRAS = [
+    {name:"Szigligeti fagylaltozó (fagyi)",lat:46.807,lon:17.426},
+    {name:"Káptalantóti - Sabar-hegy",lat:46.8548,lon:17.4694},
+    {name:"Mindszentkálla - Kopasz-hegy panoráma",lat:46.870,lon:17.519},
+    {name:"Köveskál (Kőfagyi)",lat:46.8710,lon:17.5579},
+    {name:"Zánka (Gyógynövény fagylaltműhely)",lat:46.874,lon:17.705},
+    {name:"Vászoly (Szent Jakab-forrás)",lat:46.9442,lon:17.7960},
+    {name:"Aszófő (Halsütő)",lat:46.9332,lon:17.8823},
+    {name:"Balatonfüred (Bagaméri fagyi)",lat:46.961,lon:17.873}
+  ];
+
+  // ====== Segédek ======
+  const $ = (s)=>document.querySelector(s);
+  const sleep = (ms)=>new Promise(r=>setTimeout(r,ms));
+  function setStatus(msg){ $('#status').textContent=msg; }
+  function banner(msg){ const b=$('#banner'); b.textContent=msg; b.classList.remove('hidden'); setTimeout(()=>b.classList.add('hidden'), 5000); }
+
+  async function fetchJSON(url,{timeout=15000,retries=2,retryDelay=1200}={}){
+    for(let attempt=0;attempt<=retries;attempt++){
+      const controller = new AbortController();
+      const t = setTimeout(()=>controller.abort(), timeout);
+      try{
+        const res = await fetch(url,{signal:controller.signal,headers:{'Accept':'application/json'}});
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      }catch(err){
+        if(attempt===retries) throw err;
+        await sleep(retryDelay*(attempt+1));
+      }finally{ clearTimeout(t); }
+    }
+  }
+
+  function haversine(a,b){
+    const R=6371e3; const toRad = d=>d*Math.PI/180;
+    const φ1=toRad(a[0]), φ2=toRad(b[0]); const dφ=toRad(b[0]-a[0]); const dλ=toRad(b[1]-a[1]);
+    const s= Math.sin(dφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(dλ/2)**2;
+    return 2*R*Math.asin(Math.sqrt(s));
+  }
+
+  // ====== Térkép ======
+  const map = L.map('map', { zoomControl:true }).setView([46.89, 17.70], 11);
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap hozzájárulók' }).addTo(map);
+  const cyclosm = L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap, CyclOSM' });
+  L.control.layers({OSM:osm, CyclOSM:cyclosm}).addTo(map);
+
+  // Fő megállók jelölése
+  const markers=[];
+  const numberedIcon = (n)=> L.divIcon({className:'leaflet-div-icon', html:`<div class="marker-num">${n}</div>`, iconSize:[28,28], iconAnchor:[14,14]});
+  PLACES.forEach((p,i)=>{
+    const m=L.marker([p.lat,p.lon],{icon:numberedIcon(i+1)}).addTo(map).bindPopup(`<b>${i+1}. ${p.name}</b>`);
+    markers.push(m);
+  });
+
+  // Extra jelölők
+  const extraMarkers=[];
+  const extraIcon = ()=> L.divIcon({className:'leaflet-div-icon', html:`<div class="marker-extra">★</div>`, iconSize:[26,26], iconAnchor:[13,13]});
+  EXTRAS.forEach(p=>{
+    extraMarkers.push(
+      L.marker([p.lat,p.lon],{icon:extraIcon()}).addTo(map).bindPopup(`<b>${p.name}</b>`)
+    );
+  });
+
+  // ====== Lista + kereső ======
+  function renderMainList(deltas){
+    const list=$('#list'); list.innerHTML='';
+    PLACES.forEach((p,i)=>{
+      const row=document.createElement('div'); row.className='item';
+      const upDown = (deltas && i>0) ? (deltas[i-1]>=0 ? `<span class="delta pos">+${Math.round(deltas[i-1])} m</span>` : `<span class="delta neg">${Math.round(deltas[i-1])} m</span>`) : '<span class="delta" style="color:var(--muted)">—</span>';
+      row.innerHTML = `<div class="badge">${i+1}</div><div>${p.name}</div><div>${upDown}</div>`;
+      row.onclick=()=>{ map.setView([p.lat,p.lon], 14); markers[i].openPopup(); };
+      list.appendChild(row);
+    });
+  }
+
+  function renderExtrasList(){
+    const list=$('#extraList'); list.innerHTML='';
+    EXTRAS.forEach((p,i)=>{
+      const row=document.createElement('div'); row.className='item';
+      row.innerHTML = `<div class="badge" style="background:linear-gradient(180deg,#fbbf24,#f59e0b)">★</div><div>${p.name}</div><div style="color:var(--muted)">Extra</div>`;
+      row.onclick=()=>{ map.setView([p.lat,p.lon], 14); };
+      list.appendChild(row);
+    });
+  }
+
+  renderMainList();
+  renderExtrasList();
+
+  $('#search').addEventListener('input', e=>{
+    const q=e.target.value.toLowerCase();
+    Array.from($('#list').children).forEach((el,idx)=>{ el.style.display = PLACES[idx].name.toLowerCase().includes(q) ? '' : 'none'; });
+    // az extra listát is szűrjük
+    Array.from($('#extraList').children).forEach((el,idx)=>{ el.style.display = EXTRAS[idx].name.toLowerCase().includes(q) ? '' : 'none'; });
+  });
+
+  // ====== Útvonal (OSRM, profil-fallback) ======
+  let routeLine=null, routeCoords=null, routeDistance=0, elevChart=null;
+  async function getRoute(){
+    const coords = PLACES.map(p=>`${p.lon},${p.lat}`).join(';');
+    const profiles=['bike','foot','driving'];
+    let data=null;
+    for(const profile of profiles){
+      try{
+        setStatus(`Útvonal lekérése (${profile})…`);
+        data = await fetchJSON(`https://router.project-osrm.org/route/v1/${profile}/${coords}?overview=full&geometries=geojson`);
+        if(data && data.routes && data.routes.length) break;
+      }catch(err){ /* próbáljuk a következőt */ }
+    }
+    if(!(data && data.routes && data.routes.length)){
+      const pts = PLACES.map(p=>[p.lat,p.lon]);
+      routeCoords = pts;
+      if(routeLine) map.removeLayer(routeLine);
+      routeLine = L.polyline(pts,{color: '#3b82f6', weight:4, opacity:.7, dashArray:'8 8'}).addTo(map);
+      map.fitBounds(routeLine.getBounds());
+      routeDistance = pts.slice(1).reduce((s,_,i)=> s + haversine(pts[i], pts[i+1]), 0)/1000;
+      $('#statDist').textContent = `${routeDistance.toFixed(1)} km (becslés)`;
+      banner('Útvonaltervező átmenetileg nem elérhető – ideiglenes pont-összekötés látszik.');
+      return false;
+    }
+    const line = data.routes[0];
+    routeCoords = line.geometry.coordinates.map(c=>[c[1],c[0]]);
+    if(routeLine) map.removeLayer(routeLine);
+    routeLine = L.polyline(routeCoords,{color:'#2563eb',weight:4}).addTo(map);
+    map.fitBounds(routeLine.getBounds());
+    routeDistance = line.distance/1000;
+    $('#statDist').textContent = `${routeDistance.toFixed(1)} km`;
+    setStatus('Útvonal kész.');
+    return true;
+  }
+
+  // ====== Emelkedés profil + összegzés ======
+  function sampleLine(latlngs, target=120){
+    if(!latlngs || latlngs.length===0) return [];
+    if(latlngs.length <= target) return latlngs;
+    const step = Math.max(1, Math.floor(latlngs.length/target));
+    const out=[]; for(let i=0;i<latlngs.length;i+=step) out.push(latlngs[i]);
+    if(out[out.length-1]!==latlngs[latlngs.length-1]) out.push(latlngs[latlngs.length-1]);
+    return out;
+  }
+
+  async function getElevationProfile(){
+    if(!routeCoords) return false;
+    setStatus('Emelkedésprofil lekérése…');
+    const pts = sampleLine(routeCoords, 120);
+    const chunkSize=80; let elevations=[];
+    for(let i=0;i<pts.length;i+=chunkSize){
+      const chunk = pts.slice(i,i+chunkSize);
+      const q = chunk.map(p=>`${p[0]},${p[1]}`).join('|');
+      try{
+        const res = await fetchJSON(`https://api.open-elevation.com/api/v1/lookup?locations=${encodeURIComponent(q)}`, {timeout:20000,retries:2});
+        if(res && res.results){ elevations = elevations.concat(res.results.map(r=>r.elevation)); }
+      }catch(err){ banner('Open‑Elevation nem elérhető – a grafikon részleges lehet.'); break; }
+    }
+    if(!elevations.length) return false;
+
+    const ctx = document.getElementById('elevChart');
+    if(elevChart) elevChart.destroy();
+    elevChart = new Chart(ctx, {
+      type:'line',
+      data:{
+        labels:elevations.map((_,i)=>i),
+        datasets:[{
+          label:'Magasság (m)',
+          data:elevations,
+          borderWidth:2,
+          borderColor:'#2563eb',
+          fill:false,
+          tension:.25,
+          segment:{
+            borderColor: (c)=>{
+              const i=c.p0DataIndex; if(i<=0) return '#2563eb';
+              return elevations[i] > elevations[i-1] ? '#16a34a' : '#dc2626';
+            }
+          }
+        }]
+      },
+      options:{
+        responsive:true,
+        plugins:{ legend:{ display:false }},
+        scales:{ x:{ display:false }, y:{ title:{ display:true, text:'m' }}}
+      }
+    });
+    setStatus('Emelkedésprofil kész.');
+    return true;
+  }
+
+  // Összegzés a megállók pont-elevációjából
+  async function getPlaceElevations(){
+    const q = PLACES.map(p=>`${p.lat},${p.lon}`).join('|');
+    try{
+      const res = await fetchJSON(`https://api.open-elevation.com/api/v1/lookup?locations=${encodeURIComponent(q)}`, {timeout:20000,retries:2});
+      if(!(res && res.results)) return null;
+      const elevs = res.results.map(r=>r.elevation);
+      const deltas = [];
+      let upSum=0, downSum=0;
+      for(let i=0;i<elevs.length-1;i++){
+        const d = elevs[i+1]-elevs[i];
+        deltas.push(d);
+        if(d>0) upSum+=d; else downSum+=Math.abs(d);
+      }
+      $('#statUp').textContent = `${Math.round(upSum)} m`;
+      $('#statDown').textContent = `${Math.round(downSum)} m`;
+      renderMainList(deltas);
+      return {elevs,deltas,upSum,downSum};
+    }catch(err){ banner('Helyenkénti eleváció nem elérhető.'); return null; }
+  }
+
+  // ====== Start ======
+  (async function main(){
+    try{
+      const ok = await getRoute();
+      await getPlaceElevations();
+      if(ok) await getElevationProfile();
+    }catch(err){
+      console.error(err);
+      banner('Váratlan hiba történt.');
+      setStatus('Hiba');
+    }
+  })();
+
+  </script>
+</body>
+</html>
